@@ -1,5 +1,5 @@
 setting = {
-    'framerate' : ['30', ['30', '29.97', '25', '24', '23.98']],
+    'framerate' : ['25', ['30', '29.97', '25', '24', '23.98']],
     'dropframe' : ['No', ['No', 'Yes']],
     'output'    : ['Mic', ['Mic', 'Line']],
     'flashframe': ['0', ['Off', '0', '11']],

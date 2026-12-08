@@ -43,6 +43,14 @@
 #   hold DN 3s  - (re)start Jam to RX LTC (when not in menu)
 #   boot with DN pressed - start in Jam mode
 #
+# Firmware: use a MicroPython build which does NOT add PSRAM to the Python
+# heap. With 8MB PSRAM a garbage collection takes ~270ms, longer than the
+# LTC output buffer (~100ms), causing 'Underflow Error'. On the Pimoroni
+# Pico LiPo 2 (RP2350B) 'rpi_pico2b-v1.29.0-micropython.uf2' from
+# https://github.com/pimoroni/pimoroni-pico-rp2350/releases works well
+# (~380KB heap, ~23ms per collection). A warning is shown at start-up
+# when a large heap is detected.
+#
 # LEDs:
 #   green       - blinks once per second whilst TX is running
 #   red         - on when stopped, blinks during Jam or after Underflow
@@ -941,6 +949,24 @@ def OLED_display_thread(mode=pt.RUN):
             .add(ConfirmItem("Power Off", callback_power_off, "Confirm?", ('Yes', 'No'), \
                               visible=pt.eng.is_stopped))
         )
+
+    # Warn if the firmware has put PSRAM into the Python heap, then a
+    # garbage collection takes too long and the LTC output will underflow
+    gc.collect()
+    if gc.mem_free() + gc.mem_alloc() > 1024 * 1024:
+        print("WARNING: PSRAM firmware (%d bytes heap), underflows likely!" % (
+              gc.mem_free() + gc.mem_alloc()))
+        print("         use a build without PSRAM, eg. 'rpi_pico2b'")
+        if OLED:
+            OLED.fill(0x0000)
+            OLED.text("WARNING",64,10,OLED.white,0,2)
+            OLED.text("PSRAM firmware",64,26,OLED.white,0,2)
+            OLED.text("underflows",64,38,OLED.white,0,2)
+            OLED.text("likely!",64,48,OLED.white,0,2)
+            OLED.show()
+            utime.sleep(4)
+            OLED.fill(0x0000)
+            OLED.show()
 
     # Reduce the CPU clock, for better computation of PIO freqs
     if freq() != 180000000:
