@@ -27,7 +27,7 @@ _hasUsbDevice = False
 
 alloc_emergency_exception_buf(100)
 
-VERSION="v3.3+"
+VERSION="v3.4+"
 
 # set up Globals
 eng = None
@@ -761,6 +761,7 @@ class timecode(object):
         if acquire:
             self.acquire()
         self.df = ((p[0] >> 10) & 0x01)
+        self.cf = ((p[0] >> 11) & 0x01)     # Colour Frame flag
         self.ff = (((p[0] >>  8) & 0x3) * 10) + (p[0] & 0xF)
         self.ss = (((p[0] >> 24) & 0x7) * 10) + ((p[0] >> 16) & 0xF)
         self.mm = (((p[1] >>  8) & 0x7) * 10) + (p[1] & 0xF)
@@ -841,6 +842,53 @@ class timecode(object):
 
         self.release()
         return(new)
+
+    def copy_from(self, other):
+        # Snapshot another timecode's values, holding its lock only briefly.
+        # No memory is allocated whilst the lock is held, so a GC can not
+        # stall the other core (which would cause a TX buffer underflow).
+        other.acquire()
+        hh = other.hh; mm = other.mm; ss = other.ss; ff = other.ff
+        df = other.df; cf = other.cf
+        b0 = other.bgf0; b1 = other.bgf1; b2 = other.bgf2
+        u1 = other.uf1; u2 = other.uf2; u3 = other.uf3; u4 = other.uf4
+        u5 = other.uf5; u6 = other.uf6; u7 = other.uf7; u8 = other.uf8
+        other.release()
+
+        self.acquire()
+        self.hh = hh; self.mm = mm; self.ss = ss; self.ff = ff
+        self.df = df; self.cf = cf
+        self.bgf0 = b0; self.bgf1 = b1; self.bgf2 = b2
+        self.uf1 = u1; self.uf2 = u2; self.uf3 = u3; self.uf4 = u4
+        self.uf5 = u5; self.uf6 = u6; self.uf7 = u7; self.uf8 = u8
+        self.release()
+
+    def user_to_hex(self):
+        # Raw userbits as 8 hex digits, UB8 (first) ... UB1 (last)
+        self.acquire()
+        u = [self.uf8, self.uf7, self.uf6, self.uf5,
+             self.uf4, self.uf3, self.uf2, self.uf1]
+        self.release()
+        return "".join(["%X" % x for x in u])
+
+    def user_format(self):
+        # Userbit format as signalled by BGF2/BGF0 (SMPTE 12M / 309M)
+        if self.bgf0 and self.bgf2:
+            return "PAGE"
+        elif self.bgf2:
+            return "DATE"
+        elif self.bgf0:
+            return "ASCII"
+        return "BCD"
+
+    def flags_to_ascii(self):
+        # Summary of flags: Drop Frame, Colour Frame, Binary Group Flags
+        self.acquire()
+        new = "DF:%d CF:%d BGF0:%d BGF1:%d BGF2:%d" % (
+               int(self.df), int(self.cf),
+               int(self.bgf0), int(self.bgf1), int(self.bgf2))
+        self.release()
+        return new
 
     def user_from_ascii(self, asc="PICO"):
         user = [x for x in bytes(asc+"    ", "utf-8")]
@@ -928,6 +976,9 @@ class engine(object):
 
         self.calval = 0
         self.next_calval = 0
+
+        # count of TX_RAW values dropped, because its FIFOs were full
+        self.raw_skips = 0
 
         self.period = 10000 # 10s, can be update by client
         self.timers = False
@@ -1222,7 +1273,12 @@ def pico_timecode_thread(eng, stop):
 
         # Wait for TX FIFO to be empty enough to accept next packet
         while eng.mode <= MONITOR and eng.sm[SM_BUFFER].tx_fifo() < (6 - send_sync):
-            eng.sm[SM_TX_RAW].put(eng.tc.to_raw())      # 1 word into FIFO
+            # never block here: if IRQs were missed the TX_RAW FIFOs fill up
+            # and a blocking put() would starve the LTC buffer (underflow)
+            if eng.sm[SM_TX_RAW].tx_fifo() < 4:
+                eng.sm[SM_TX_RAW].put(eng.tc.to_raw())  # 1 word into FIFO
+            else:
+                eng.raw_skips += 1
 
             for w in eng.tc.to_ltc_packet(send_sync, False):
                 eng.sm[SM_BUFFER].put(w)                # 2 or 3 words into FIFO
@@ -1573,6 +1629,12 @@ def ascii_display_thread(init_mode = RUN):
         disp.set_fps_df(eng.tc.fps, eng.tc.df)
 
         disp_asc = "--:--:--:--"
+        # separate snapshot of RX, 'disp' is used by the TX/MTC callback
+        rx_snap = timecode()
+        rx_snap.set_fps_df(eng.tc.fps, eng.tc.df)
+        disp_key = None         # last flags/userbits shown
+        raw_skips = eng.raw_skips
+        disp_ub = ""
 
         # register callbacks, functions to display TX data ASAP
         irq_callbacks[SM_BLINK] = mtc_display_callback
@@ -1585,8 +1647,24 @@ def ascii_display_thread(init_mode = RUN):
 
             if eng.mode == HALTED:
                 eng.set_powersave(False)
-                print("Underflow Error")
+                print("Underflow Error (TX_RAW fifo tx:%d rx:%d, skips:%d)" % (
+                      eng.sm[SM_TX_RAW].tx_fifo(), eng.sm[SM_TX_RAW].rx_fifo(),
+                      eng.raw_skips))
+
+                # IRQ handler has set 'stop', wait for core1 thread to finish
+                timeout = 50
+                while not eng.is_stopped() and timeout:
+                    sleep(0.1)
+                    timeout -= 1
+                if not eng.is_stopped():
+                    print("core1 thread did not stop")
+                sleep(0.5)          # thread still tidies up after 'stopped'
+                eng.mode = init_mode
                 break
+
+            if raw_skips != eng.raw_skips:
+                raw_skips = eng.raw_skips
+                print("TX_RAW fifo full, skipped:", raw_skips)
 
             if eng.mode > RUN:
                 if eng.mode > MONITOR:
@@ -1594,7 +1672,9 @@ def ascii_display_thread(init_mode = RUN):
                     sleep(0.01)
 
                 # Async - display RX whenever we notice value has changed
-                asc = eng.rc.to_ascii()
+                # take a snapshot, so 'eng.rc' is only locked once and briefly
+                rx_snap.copy_from(eng.rc)
+                asc = rx_snap.to_ascii()
                 if disp_asc != asc:
                     phase = ((4294967295 - rx_ticks + 188) % 640) - 320
                     if phase < -32:
@@ -1606,7 +1686,21 @@ def ascii_display_thread(init_mode = RUN):
                     else:
                         phases = "          :          "
 
-                    print("RX: %s (%4d %21s)" % (asc, phase, phases))
+                    # only re-build flags/userbits text when they change
+                    key = (int(rx_snap.df) | (int(rx_snap.cf) << 1) |
+                           (int(rx_snap.bgf0) << 2) | (int(rx_snap.bgf1) << 3) |
+                           (int(rx_snap.bgf2) << 4) |
+                           (rx_snap.uf1 << 5) | (rx_snap.uf2 << 9) |
+                           (rx_snap.uf3 << 13) | (rx_snap.uf4 << 17),
+                           rx_snap.uf5 | (rx_snap.uf6 << 4) |
+                           (rx_snap.uf7 << 8) | (rx_snap.uf8 << 12))
+                    if key != disp_key:
+                        disp_ub = "%s UB:%s %s:'%s'" % (rx_snap.flags_to_ascii(),
+                                  rx_snap.user_to_hex(), rx_snap.user_format(),
+                                  rx_snap.user_to_ascii())
+                        disp_key = key
+
+                    print("RX: %s (%4d %21s) %s" % (asc, phase, phases, disp_ub))
                     disp_asc = asc
 
                 # Fall back to 'RUN' mode (outputing TX value) after 'JAM'
