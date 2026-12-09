@@ -110,6 +110,9 @@ KEY_DN      = 12
 LED_GREEN   = 14
 LED_RED     = 15
 
+LTC_RX      = 18                # LTC input (via comparator), 13 = self-test
+pt.RX_PIN   = LTC_RX
+
 # Board specific pins - defaults for Pimoroni Pico LiPo 2 (RP2350B)
 #   Raspberry Pi Pico/Pico W/Pico 2: BAT_ADC=29, VBUS_DET=24, PSU_MODE=23
 # Set any of them to None if your board does not have it.

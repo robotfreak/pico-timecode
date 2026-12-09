@@ -49,6 +49,10 @@ RUN     = 0
 MONITOR = 1
 JAM     = 64
 
+# LTC input pin, used for MONITOR and JAM. For a self-test without any
+# wiring set RX_PIN = 13 (TX output), then RX decodes our own LTC.
+RX_PIN  = 18
+
 # Constants for StateMachines
 # PIO block 1
 SM_START    = 0
@@ -1605,10 +1609,10 @@ def ascii_display_thread(init_mode = RUN):
                                out_base=Pin(21),
                                set_base=Pin(21)))       # 'sync' from RX bitstream
 
-        if eng.mode > MONITOR:
+        if eng.mode >= MONITOR:
             eng.sm.append(rp2.StateMachine(SM_DECODE, decode_dmc, freq=sm_freq,
-                               jmp_pin=Pin(18),
-                               in_base=Pin(18),
+                               jmp_pin=Pin(RX_PIN),
+                               in_base=Pin(RX_PIN),
                                set_base=Pin(19)))       # Decoded LTC Input
             '''
             # for pt_thrifty board
@@ -1621,8 +1625,8 @@ def ascii_display_thread(init_mode = RUN):
             '''
         else:
             eng.sm.append(rp2.StateMachine(SM_DECODE, decode_dmc, freq=sm_freq,
-                               jmp_pin=Pin(13),         # DEMO MODE - read from self/tx
-                               in_base=Pin(13),         # for real operation change 13 -> 18
+                               jmp_pin=Pin(13),         # RUN: RX unused, read from self/tx
+                               in_base=Pin(13),
                                set_base=Pin(19)))       # Decoded LTC Input
 
 
