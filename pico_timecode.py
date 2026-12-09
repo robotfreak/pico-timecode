@@ -8,7 +8,7 @@ import rp2
 
 from machine import Timer, Pin, mem32, disable_irq, enable_irq, freq, lightsleep
 from micropython import schedule, alloc_emergency_exception_buf, mem_info
-from utime import sleep, ticks_us
+from utime import sleep, ticks_us, ticks_ms
 from gc import collect, mem_free
 from os import uname
 
@@ -756,6 +756,9 @@ class timecode(object):
             c = self.lp(p[0])
             c+= self.lp(p[1])
             if not c & 1:
+                if not acquire:
+                    # assume previously aquired
+                    self.release()
                 return False
 
         if acquire:
@@ -796,7 +799,7 @@ class timecode(object):
         self.uf8 = ((p[1] >> 28) & 0x0F)
 
         self.release()
-        if self.ff >= int(self.fps):
+        if self.ff >= int(self.fps + 0.1):     # 29.97 -> 30, 23.98 -> 24
             return False
         return True
 
@@ -979,6 +982,11 @@ class engine(object):
 
         # count of TX_RAW values dropped, because its FIFOs were full
         self.raw_skips = 0
+
+        # RX monitoring: count of missing/invalid received frames, and
+        # ticks_ms() of the last valid received frame
+        self.rx_drops = 0
+        self.rx_last_ms = 0
 
         self.period = 10000 # 10s, can be update by client
         self.timers = False
@@ -1175,6 +1183,11 @@ def pico_timecode_thread(eng, stop):
     eng.rc.set_fps_df(fps, df)
 
     scratch = timecode()
+
+    # expected next RX frame, to detect missing frames
+    rx_chk = timecode()
+    rx_chk.set_fps_df(fps, df)
+    rx_chk_valid = False
     scratch.set_fps_df(fps, df)
 
     # Start StateMachines (except 'SM_START')
@@ -1234,7 +1247,20 @@ def pico_timecode_thread(eng, stop):
             eng.rc.acquire()
             p.append(eng.sm[SM_SYNC].get())
             p.append(eng.sm[SM_SYNC].get())
-            eng.rc.from_ltc_packet(p, False)
+            ok = eng.rc.from_ltc_packet(p, False)
+
+            # detect missing (non-consecutive) or invalid RX frames
+            if ok:
+                r = eng.rc.to_raw()
+                if rx_chk_valid and r != rx_chk.to_raw():
+                    eng.rx_drops += 1
+                rx_chk.from_raw(r)
+                rx_chk.next_frame()
+                rx_chk_valid = True
+                eng.rx_last_ms = ticks_ms()
+            else:
+                eng.rx_drops += 1
+                rx_chk_valid = False
 
             if eng.mode > MONITOR:
                 # should perform some basic validation:

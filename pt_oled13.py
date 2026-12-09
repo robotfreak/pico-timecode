@@ -53,7 +53,10 @@
 #
 # LEDs:
 #   green       - blinks once per second whilst TX is running
-#   red         - on when stopped, blinks during Jam or after Underflow
+#   red         - on when stopped, blinks during Jam or after Underflow,
+#                 in Monitor: on for 1s after a missing/invalid RX frame,
+#                 and continuously whilst no RX LTC is received
+#                 (RX is only decoded in Monitor/Jam mode)
 #
 
 # We need to install the following modules
@@ -750,9 +753,30 @@ class Keys:
 # Red/Green status LEDs
 
 class Leds:
+    RX_ERR_HOLD_MS = 1000       # keep red on after a missing RX frame
+
     def __init__(self):
         self.green = Pin(LED_GREEN, Pin.OUT, value=0)
         self.red   = Pin(LED_RED, Pin.OUT, value=0)
+        self.rx_drops = 0
+        self.rx_err_ms = None
+
+    def rx_error(self, fps):
+        # True whilst RX frames are missing, only valid when RX is decoded
+        now = utime.ticks_ms()
+        drops = pt.eng.rx_drops
+        if drops != self.rx_drops:
+            print("RX: missing/invalid frame(s), total", drops)
+            self.rx_drops = drops
+            self.rx_err_ms = now
+
+        if self.rx_err_ms is not None:
+            if utime.ticks_diff(now, self.rx_err_ms) < self.RX_ERR_HOLD_MS:
+                return True
+            self.rx_err_ms = None
+
+        # no valid frame for more than 4 frame periods -> signal lost
+        return utime.ticks_diff(now, pt.eng.rx_last_ms) > int(4000 / fps)
 
     def set(self, green, red):
         self.green.value(1 if green else 0)
@@ -769,8 +793,15 @@ class Leds:
         elif pt.eng.mode > pt.MONITOR:
             # Jamming
             self.set(False, fast)
+        elif pt.eng.mode == pt.MONITOR:
+            self.set(blink, self.rx_error(fps))
         else:
             self.set(blink, False)
+
+        if pt.eng.mode != pt.MONITOR:
+            # ignore errors counted outside Monitor (eg. whilst jamming)
+            self.rx_drops = pt.eng.rx_drops
+            self.rx_err_ms = None
 
 keys = None
 leds = None
