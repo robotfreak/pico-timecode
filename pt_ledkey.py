@@ -65,7 +65,7 @@ import gc
 TM_STB      = 6
 TM_CLK      = 7
 TM_DIO      = 8
-TM_BRIGHT   = 3                 # 0..7
+TM_BRIGHT   = 1                 # 0..7, pulse width 1,2,4,10..14/16: current!
 
 # key bit numbers, S1 = 0 ... S8 = 7
 KEY_PLAY    = 0

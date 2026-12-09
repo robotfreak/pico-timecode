@@ -27,6 +27,19 @@ of `pt_ledkey.py`, change them there to match your wiring.
 **Power the board from 3.3V, not 5V.** DIO is bidirectional and the
 board's pull-ups go to its supply voltage, 5V would damage the Pico.
 
+### Current consumption
+
+The TM1638 drives the LEDs directly, the current depends mostly on the
+brightness setting `TM_BRIGHT` (0..7 = pulse width 1, 2, 4, 10, 11, 12,
+13, 14 /16). Between 2 and 3 the current jumps by 2.5x. The default is 1,
+use 0 or 1 when the board is powered from the Pico's 3.3V.
+
+If more brightness is needed, power the board from 5V (VBUS/VSYS) and
+connect STB, CLK and DIO via a bidirectional level shifter (eg. a BSS138
+module, LV = 3.3V, HV = 5V). Without a level shifter 5V on DIO would
+damage the Pico, and 3.3V is below the TM1638's high level (0.7 x VDD
+= 3.5V) at 5V supply.
+
 Used internally by the PIO blocks, do not connect: GP19, GP20, GP21,
 GP22 (debug signals), GP25 (onboard LED), GP26 (blink LED), GP27.
 
