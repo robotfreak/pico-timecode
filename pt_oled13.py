@@ -58,6 +58,8 @@
 #                 and continuously whilst no RX LTC is received
 #                 (RX is only decoded in Monitor/Jam mode)
 #
+# Input/output circuits (audio level <-> 3.3V logic): docs/PT-OLED13.md
+#
 
 # We need to install the following modules
 # ---
@@ -161,8 +163,8 @@ def add_more_state_machines():
                                out_base=Pin(21),
                                set_base=Pin(21)))       # 'sync' from RX bitstream
     pt.eng.sm.append(rp2.StateMachine(pt.SM_DECODE, pt.decode_dmc, freq=sm_freq,
-                               jmp_pin=Pin(18),         # LTC Input ...
-                               in_base=Pin(18),         # ... from 'other' device
+                               jmp_pin=Pin(LTC_RX),     # LTC Input ...
+                               in_base=Pin(LTC_RX),     # ... from 'other' device
                                set_base=Pin(19)))       # Decoded LTC Input
 
     # correct clock dividers

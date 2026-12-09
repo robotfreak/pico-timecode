@@ -27,6 +27,10 @@ As the project is Open-Source, it's intended to be customized for other implemen
 
 The code as it is can be run on any RP2040 board, though may need customization for particular use cases. The easiest/fastest route to try it out is to use the PT_Thrifty '.UF2' files on the releases page, these can be run on a 'naked' Pico and will even sync LTC between multi Picos - albeit it at 3.3V TTL level. You will need at least a mininal amount of interface circuitry to record the signal on your camera or audio recorder.
 
+Simple input and output stages (audio level <-> 3.3V logic) are described in [docs/PT-OLED13.md](docs/PT-OLED13.md), together with 'PT-OLED13', a UI for a 1.3" I2C OLED, 7 keys and red/green LEDs (`pt_oled13.py`).
+
+'PT-LEDKEY' (`pt_ledkey.py`) is a UI for a TM1638 'LED&KEY' board (8x 7-segment, 8 LEDs, 8 keys), see [docs/PT-LEDKEY.md](docs/PT-LEDKEY.md).
+
 I recomend replacing the XTAL on the Pico with a TCXO, but once 'calibrated' even the XTAL will hold time OK for a few hours.
 
 To install the code to your Pico from source, at minimum you need to copy/install the `libs` directory, `pico-timecode.py` and **either** `pt_papa.py` or `pt_thrifty.py` (which should be renamed as `main.py` so that it runs at boot time).
