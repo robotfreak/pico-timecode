@@ -809,12 +809,10 @@ class timecode(object):
             # TC is referenced to real time
             new += "*"
 
-        if self.bgf0==True and self.bgf2==True:
-            return("Page/Line NA")
-
         self.acquire()
-        if self.bgf0==False and self.bgf2==False:
-            # Userbits are BCD/Hex
+        if (self.bgf0==False and self.bgf2==False) or \
+           (self.bgf0==True and self.bgf2==True):
+            # Userbits are BCD/Hex, Page/Line is also shown as raw hex
             dehex = [0x30,0x31,0x32,0x33,0x34,0x35,0x36,0x37, \
                     0x38,0x39,0x41,0x42,0x43,0x44,0x45,0x46]
             user = [dehex[self.uf8], dehex[self.uf7], \
