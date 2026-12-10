@@ -77,7 +77,7 @@ on the OLED. Page/Line userbits are shown as raw hex.
 In Monitor mode the console shows one line per second:
 
 ```
-TX 10:20:30:13 RX 10:20:30:12 DF:0 CF:0 BGF0:1 BGF1:0 BGF2:1 UB:A0494343 PAGE ph:-0.0125 avg:-0.0118 cal:0.000 31.2C
+TX 10:20:30:13 RX 10:20:30:12 DF:0 CF:0 BGF0:1 BGF1:0 BGF2:1 UB:A0494343 PAGE par:0 ph:-0.0125 avg:-0.0118 cal:0.000 31.2C
 ```
 
 | Field | Meaning |
@@ -86,6 +86,7 @@ TX 10:20:30:13 RX 10:20:30:12 DF:0 CF:0 BGF0:1 BGF1:0 BGF2:1 UB:A0494343 PAGE ph
 | `RX` | received timecode (a sample, so it lags TX by up to a frame) |
 | `DF CF BGF0 BGF1 BGF2` | flags of the received LTC |
 | `UB` | received userbits as hex, followed by their format (BCD, ASCII, DATE or PAGE, as signalled by BGF0/BGF2) |
+| `par` | received frames with a wrong polarity correction bit (bit 27, or 59 at 25fps), total since start. The Pico still accepts them, but some equipment (eg. mixing consoles) rejects them as lost frames. A source which never sets the bit shows about half of all frames here |
 | `ph` / `avg` | phase of RX vs TX in frames (-0.5..+0.5), now and averaged |
 | `cal` | current calibration value of the crystal |
 | last | chip temperature |

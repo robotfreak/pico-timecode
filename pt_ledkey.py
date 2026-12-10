@@ -656,10 +656,11 @@ def flags_text(t):
 
 def log_line(disp, rx, d, avg, sensor, temp_avg):
     # Monitor log, once per second:
-    # TX TC, RX TC/flags/userbits, phase RX vs TX (now, average, in frames),
-    # calibration value, temperature
-    return "TX %s RX %s ph:%+.4f avg:%+.4f cal:%.3f %.1fC" % (
-        disp.to_ascii(), rx.summary(), d, avg if avg is not None else 0.0,
+    # TX TC, RX TC/flags/userbits, RX frames with wrong polarity bit (total),
+    # phase RX vs TX (now, average, in frames), calibration value, temperature
+    return "TX %s RX %s par:%d ph:%+.4f avg:%+.4f cal:%.3f %.1fC" % (
+        disp.to_ascii(), rx.summary(), pt.eng.rx_parity,
+        d, avg if avg is not None else 0.0,
         pt.eng.calval, temp_avg.store_read(sensor.read()))
 
 def step_start_tc(direction, held_ms):

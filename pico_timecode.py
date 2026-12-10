@@ -994,6 +994,9 @@ class engine(object):
         # ticks_ms() of the last valid received frame
         self.rx_drops = 0
         self.rx_last_ms = 0
+        # count of received frames with a wrong polarity correction bit
+        # (bit 27, or 59 at 25fps), frames are still accepted
+        self.rx_parity = 0
 
         self.period = 10000 # 10s, can be update by client
         self.timers = False
@@ -1265,6 +1268,12 @@ def pico_timecode_thread(eng, stop):
                 rx_chk.next_frame()
                 rx_chk_valid = True
                 eng.rx_last_ms = ticks_ms()
+
+                # even number of 0s per frame, ie. odd number of 1s
+                # without the sync word (which has 13)
+                if not (eng.rc.wide_ltc or eng.rc.frame_pair):
+                    if not (eng.rc.lp(p[0]) + eng.rc.lp(p[1])) & 1:
+                        eng.rx_parity += 1
             else:
                 eng.rx_drops += 1
                 rx_chk_valid = False
@@ -1733,7 +1742,8 @@ def ascii_display_thread(init_mode = RUN):
                                   rx_snap.user_to_ascii())
                         disp_key = key
 
-                    print("RX: %s (%4d %21s) %s" % (asc, phase, phases, disp_ub))
+                    print("RX: %s (%4d %21s) %s par:%d" % (asc, phase, phases,
+                                                           disp_ub, eng.rx_parity))
                     disp_asc = asc
 
                 # Fall back to 'RUN' mode (outputing TX value) after 'JAM'
