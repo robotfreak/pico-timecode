@@ -837,6 +837,14 @@ def draw_stopped(timecode_fb, ty):
     OLED.show()
     return asc
 
+def log_line(disp, rx, d, avg, sensor, temp_avg):
+    # Monitor log, once per second:
+    # TX TC, RX TC/flags/userbits, phase RX vs TX (now, average, in frames),
+    # calibration value, temperature
+    return "TX %s RX %s ph:%+.4f avg:%+.4f cal:%.3f %.1fC" % (
+        disp.to_ascii(), rx.summary(), d, avg if avg is not None else 0.0,
+        pt.eng.calval, temp_avg.store_read(sensor.read()))
+
 def step_start_tc(direction, held_ms):
     # FF/FR whilst stopped: adjust start TC by 1s, or 1min when held long
     fps = int(pt.eng.tc.fps + 0.5)
@@ -1026,6 +1034,8 @@ def OLED_display_thread(mode=pt.RUN):
     while True:
         disp = pt.timecode()
         disp.set_fps_df(pt.eng.tc.fps, pt.eng.tc.df)
+        rx_snap = pt.timecode()         # copy of RX TC, for logging
+        rx_snap.set_fps_df(pt.eng.tc.fps, pt.eng.tc.df)
 
         displayfps = "{:.2f}".format(disp.fps) + ("-DF" if disp.df == True else "")
         cycle_us = (1000000.0 / disp.fps)
@@ -1301,6 +1311,7 @@ def OLED_display_thread(mode=pt.RUN):
                     # and should increase 'duty' to slow down it's bit-clock
                     now = utime.time()
                     if pt.eng.mode == pt.MONITOR:
+                        rx_snap.copy_from(pt.eng.rc)
                         d = (((4294967295 - pt.rx_ticks + 188) % 640) - 320) / 640
                         phase.store(d, now)
 
@@ -1343,11 +1354,9 @@ def OLED_display_thread(mode=pt.RUN):
                                 '''
                                 adjust = pid(d)
                                 pt.eng.micro_adjust(adjust, period * 1000)
-                                print(disp.to_ascii(), d, phase.read(), pt.eng.calval, \
-                                      temp_avg.store_read(sensor.read()), \
-                                      adjust,
-                                      pt.eng.tc.user_to_ascii(), \
-                                      pid.components)
+                                print(log_line(disp, rx_snap, d, phase.read(),
+                                               sensor, temp_avg),
+                                      "adj:", adjust, pid.components)
 
                                 # stop calibration after 10mins and save calculated value
                                 cal_after_jam += 1
@@ -1381,8 +1390,8 @@ def OLED_display_thread(mode=pt.RUN):
                                     pid.auto_mode = False
 
                             else:
-                                print(disp.to_ascii(), d, phase.read(), pt.eng.calval, \
-                                      temp_avg.store_read(sensor.read()))
+                                print(log_line(disp, rx_snap, d, phase.read(),
+                                               sensor, temp_avg))
 
                             monTimer.start()
 

@@ -886,6 +886,11 @@ class timecode(object):
             return "ASCII"
         return "BCD"
 
+    def summary(self):
+        # TC, flags and userbits on one line, eg. for logging RX LTC
+        return "%s %s UB:%s %s" % (self.to_ascii(), self.flags_to_ascii(),
+                                   self.user_to_hex(), self.user_format())
+
     def flags_to_ascii(self):
         # Summary of flags: Drop Frame, Colour Frame, Binary Group Flags
         self.acquire()

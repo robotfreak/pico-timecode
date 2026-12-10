@@ -69,12 +69,35 @@ https://github.com/pimoroni/pimoroni-pico-rp2350/releases works well
 (~380KB heap, ~23ms per collection). A warning is shown at start-up when
 a large heap is detected.
 
-## RX display
+## RX display and console log
 
-In Monitor and Jam mode the received LTC is decoded from GP18. The
-console shows the RX timecode, the flags (DF, CF, BGF0/1/2) and the
-userbits as hex plus their format (BCD, ASCII, DATE or PAGE, as
-signalled by BGF0/BGF2). Page/Line userbits are shown as raw hex.
+In Monitor and Jam mode the received LTC is decoded from GP18 and shown
+on the OLED. Page/Line userbits are shown as raw hex.
+
+In Monitor mode the console shows one line per second:
+
+```
+TX 10:20:30:13 RX 10:20:30:12 DF:0 CF:0 BGF0:1 BGF1:0 BGF2:1 UB:A0494343 PAGE ph:-0.0125 avg:-0.0118 cal:0.000 31.2C
+```
+
+| Field | Meaning |
+|---|---|
+| `TX` | transmitted timecode |
+| `RX` | received timecode (a sample, so it lags TX by up to a frame) |
+| `DF CF BGF0 BGF1 BGF2` | flags of the received LTC |
+| `UB` | received userbits as hex, followed by their format (BCD, ASCII, DATE or PAGE, as signalled by BGF0/BGF2) |
+| `ph` / `avg` | phase of RX vs TX in frames (-0.5..+0.5), now and averaged |
+| `cal` | current calibration value of the crystal |
+| last | chip temperature |
+
+During calibration the PID output (`adj:`) is appended.
+
+Missing or invalid RX frames are reported separately, only when they
+happen (and the red LED lights up):
+
+```
+RX: missing/invalid frame(s), total 3
+```
 
 ## Input stage
 

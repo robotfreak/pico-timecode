@@ -64,6 +64,10 @@ otherwise those of the transmitted LTC.
 Other messages: `Err Undr` (Underflow Error, alternating with the TC),
 `bAtt LO` (battery low), `PSrA Err` (PSRAM firmware detected at start).
 
+The console log in Monitor mode (TX/RX timecode, RX flags and
+userbits, phase) is the same as for PT-OLED13, see
+[PT-OLED13.md](PT-OLED13.md#rx-display-and-console-log).
+
 ## Keys
 
 | Key | Function |

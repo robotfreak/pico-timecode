@@ -654,6 +654,14 @@ def flags_text(t):
     return fps + " " * (3 - len(fps)) + "%d%d%d%d%d" % (
         int(t.df), int(t.cf), int(t.bgf0), int(t.bgf1), int(t.bgf2))
 
+def log_line(disp, rx, d, avg, sensor, temp_avg):
+    # Monitor log, once per second:
+    # TX TC, RX TC/flags/userbits, phase RX vs TX (now, average, in frames),
+    # calibration value, temperature
+    return "TX %s RX %s ph:%+.4f avg:%+.4f cal:%.3f %.1fC" % (
+        disp.to_ascii(), rx.summary(), d, avg if avg is not None else 0.0,
+        pt.eng.calval, temp_avg.store_read(sensor.read()))
+
 def step_start_tc(direction, held_ms):
     fps = int(pt.eng.tc.fps + 0.5)
     steps = fps * (60 if held_ms > 3000 else 1)
@@ -929,8 +937,8 @@ def ledkey_thread(mode=pt.RUN):
 
                         adjust = pid(d)
                         pt.eng.micro_adjust(adjust, period * 1000)
-                        print(disp.to_ascii(), d, phase.read(), pt.eng.calval, \
-                              temp_avg.store_read(sensor.read()), adjust)
+                        print(log_line(disp, rx_snap, d, phase.read(),
+                                       sensor, temp_avg), "adj:", adjust)
 
                         # stop calibration after ~10mins and save value
                         cal_after_jam += 1
@@ -945,8 +953,8 @@ def ledkey_thread(mode=pt.RUN):
                             cal_after_jam = 0
                             pid.auto_mode = False
                     else:
-                        print(disp.to_ascii(), d, phase.read(), pt.eng.calval, \
-                              temp_avg.store_read(sensor.read()))
+                        print(log_line(disp, rx_snap, d, phase.read(),
+                                       sensor, temp_avg))
                     monTimer.start()
 
             if pt.eng.mode > pt.MONITOR:
